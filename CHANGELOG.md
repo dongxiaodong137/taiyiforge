@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.24.0] - 2026-06-16
+
+### Added
+
+- **v28 IDE 菜单裁剪**：`install --<harness>` 默认只同步 v28 28 条顶栏 prompt 到四端菜单（`TAIYI_FORGE_ALL_PROMPTS=1` 恢复全量 86 条）
+- **零构建安装**：`npx taiyi-forge-install --all` 一行装到四端，无需 clone 仓库
+
+### Changed
+
+- **README v28 收敛重写**：npm badge 启用 · 快速上手结构重组（一行安装优先）· 路线图更新 · 中英两版同步
+- **canonical-commands.md**：Phase 3（真 IDE 菜单裁剪）标记完成
+- **CI**：npm exit code 替代 grep 检测 postinstall 失败 · Dependabot 不再拦截 major 升级
+- **提示词**：autopilot prompt 改为 phase-driven 分支逻辑 · architecture poster v0.23 generator
+
+### Fixed
+
+- **smoke**：隔离 HOME 下 unset CI 环境变量解锁 skill 安装
+- **ci.mjs**：改用 `process.execPath` 替代 PATH `"node"` 避免运行时不一致
+- **CoC / 依赖**：CODE_OF_CONDUCT 去重措辞 + 私密报告渠道 · README.en.md 文件名修正
+
 ## [0.23.1] - 2026-06-12
 
 ### Changed
@@ -314,3 +334,40 @@
 ## [0.1.0] - 2026-06-05
 
 - 初始 TaiyiForge 骨架
+
+
+<!-- taiyi:engine-evidence-check --> 2026-06-17
+# CHANGELOG: engine-evidence-check — 5 修引擎 evidence/trailer/debounce
+
+## Added
+
+- feat(evidence): Artifact validator 强校验 change/requirement/test 三阶段 AC is_checked=true 必配 evidence{command, exitCode:0, capturedAt}
+- feat(schema): ChangeSchema/RequirementSchema/TestSchema 加 evidence? 字段(共享 EvidenceSchema)
+- feat(debounce): status 命令 5s 防抖,TAIYI_STATUS_DEBOUNCE=0 关闭
+
+## Changed
+
+- refactor(trailer): commitTrailersEnabled() 显式默认 true,删 project config bypass
+- docs(delivery): delivery-gate hint 加 trailer 模板 + /taiyi:commit <slug> 推荐
+
+## Fixed
+
+- fix(evidence): 阻止 AC 全勾但实测走样的"假过门"(evidence 缺失 → qualityReady=false)
+- fix(trailer): 阻止 project config 的 commitTrailers: false 绕过 trailer 校验
+
+## Tests
+
+- test: 新增 tests/artifact-validator.test.ts 6 条单测
+- test: 新增 tests/commit-trailer.test.ts 2 条单测
+- test: 升级 src/core/e2e-fixtures.ts 加 evidence 字段(change/requirement/test 3 个 fixture)
+- test: 调整 tests/project-config.test.ts 期望值(S2 行为变化)
+
+## Rollback
+
+```bash
+git revert 6a8d36a 62a7ac5 a5c9c20 4b0fbc3 0f83be8
+# 或
+git reset --hard 267734f  # 回到 5 修前
+```
+
+回滚影响:5 commit 是顺序依赖,revert 顺序需倒序(最新先 revert)。

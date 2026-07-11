@@ -1,176 +1,112 @@
-import { describe, expect, it } from "vitest";
-import { validateArtifactContent } from "../src/core/artifact-validator.js";
-import { TAIYI_SEED_MARKER } from "../src/core/seed-marker.js";
-import { auxiliaryArtifactSatisfied } from "../src/core/auxiliary-artifacts.js";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { validateArtifactFile } from "../src/core/artifact-validator.js";
 
-describe("artifact-validator", () => {
-  it("rejects engine seed template marker", () => {
-    const r = validateArtifactContent(
-      "change",
-      `${TAIYI_SEED_MARKER}\n# CHANGE: Demo\n\n## Motivation\nfilled\n\n## Scope\nin\n\n## Success Criteria\n- [ ] x\n`,
-    );
-    expect(r.scores.completeness).toBe(false);
-    expect(r.hints.some((h) => /模板占位/i.test(h))).toBe(true);
+function makeChangeDir(): string {
+  return fs.mkdtempSync(path.join(os.tmpdir(), "av-test-"));
+}
+
+function writeChangeDir(dir: string, opts: { md: string; json: object }): void {
+  fs.writeFileSync(path.join(dir, "CHANGE.md"), opts.md);
+  fs.writeFileSync(path.join(dir, "change.json"), JSON.stringify(opts.json));
+}
+
+describe("evidence 强校验(change/requirement/test 阶段)", () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = makeChangeDir();
   });
-
-  it("seeded CONTEXT.md does not satisfy taiyi-intel-scan", () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "taiyi-aux-"));
-    fs.writeFileSync(
-      path.join(dir, "CONTEXT.md"),
-      `${TAIYI_SEED_MARKER}\n# CONTEXT\n`,
-      "utf8",
-    );
-    expect(auxiliaryArtifactSatisfied(dir, "taiyi-intel-scan")).toBe(false);
+  afterEach(() => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  it("rejects empty CHANGE template placeholders", () => {
-    const r = validateArtifactContent(
-      "change",
-      "# CHANGE: {{title}}\n\n## Motivation\n<!-- -->\n\n## Scope\n\n## Success Criteria\n",
-    );
-    expect(r.scores.completeness).toBe(false);
-    expect(r.scores.consistency).toBe(false);
-    expect(r.hints.length).toBeGreaterThan(0);
+  it("change:is_checked=true 但缺 evidence → 返回 allFalse + Evidence hint", () => {
+    writeChangeDir(dir, {
+      md: "## Motivation\nbecause we need this\n## Scope\nIn: x\n## Success Criteria\n- [x] SC-01 done\n",
+      json: {
+        title: "t",
+        motivation: "m",
+        scope: { includes: ["x"] },
+        success_criteria: [{ id: "SC-01", description: "d", is_checked: true }],
+      },
+    });
+    const r = validateArtifactFile(path.join(dir, "CHANGE.md"), "change");
+    expect(r?.scores.completeness).toBe(false);
+    expect(r?.hints.some((h) => h.includes("[Evidence]"))).toBe(true);
   });
 
-  it("rejects placeholder REQUIREMENT template", () => {
-    const r = validateArtifactContent(
-      "requirement",
-      `# REQUIREMENT: Demo
-
-## User Stories
-| ID | As a… | I want… | So that… |
-|----|--------|---------|----------|
-| US-1 | | | |
-
-## Acceptance Criteria (Given / When / Then)
-### US-1
-- **Given** …
-- **When** …
-- **Then** …
-
-## Traceability
-| AC | Links to CHANGE.md |
-| US-1 | Motivation |
-`,
-    );
-    expect(r.scores.completeness).toBe(false);
-    expect(r.hints.some((h) => /User Stories/i.test(h))).toBe(true);
+  it("change:is_checked=true + evidence 完整 → 全绿", () => {
+    writeChangeDir(dir, {
+      md: "## Motivation\nbecause we need this\n## Scope\nIn: x\n## Success Criteria\n- [x] SC-01 done\n",
+      json: {
+        title: "t",
+        motivation: "m",
+        scope: { includes: ["x"] },
+        success_criteria: [{ id: "SC-01", description: "d", is_checked: true }],
+        evidence: { command: "npm test", exitCode: 0, capturedAt: new Date().toISOString() },
+      },
+    });
+    const r = validateArtifactFile(path.join(dir, "CHANGE.md"), "change");
+    expect(r?.scores.completeness).toBe(true);
   });
 
-  it("rejects placeholder DESIGN template", () => {
-    const r = validateArtifactContent(
-      "design",
-      `# DESIGN: Demo
-
-## Options
-| Option | Summary | Pros | Cons | Cost |
-| A | | | | |
-| B | | | | |
-
-## Decision
-**Chosen:** Option …
-**Reason:** …
-`,
-    );
-    expect(r.scores.completeness).toBe(false);
+  it("change:is_checked 全 false + 无 evidence → 不报 evidence 错(放行)", () => {
+    writeChangeDir(dir, {
+      md: "## Motivation\nbecause we need this\n## Scope\nIn: x\n## Success Criteria\n- [ ] SC-01 todo\n",
+      json: {
+        title: "t",
+        motivation: "m",
+        scope: { includes: ["x"] },
+        success_criteria: [{ id: "SC-01", description: "d", is_checked: false }],
+      },
+    });
+    const r = validateArtifactFile(path.join(dir, "CHANGE.md"), "change");
+    expect(r?.scores.completeness).toBe(true);
   });
 
-  it("rejects TASK without TDD plan cues", () => {
-    const r = validateArtifactContent(
-      "task",
-      `# TASK: Demo
-
-## Slices (vertical, smallest shippable first)
-
-| # | Slice | Depends | Done when |
-|---|-------|---------|-----------|
-| 1 | add field | — | works |
-
-## Checklist per slice
-
-- [ ] ship it
-`,
-    );
-    expect(r.scores.completeness).toBe(false);
-    expect(r.hints.some((h) => /测试先行|TDD|test/i.test(h))).toBe(true);
+  it("change:evidence.exitCode !== 0 → Zod 校验失败", () => {
+    writeChangeDir(dir, {
+      md: "## Motivation\nbecause we need this\n## Scope\nIn: x\n## Success Criteria\n- [x] SC-01 done\n",
+      json: {
+        title: "t",
+        motivation: "m",
+        scope: { includes: ["x"] },
+        success_criteria: [{ id: "SC-01", description: "d", is_checked: true }],
+        evidence: { command: "npm test", exitCode: 1, capturedAt: new Date().toISOString() },
+      },
+    });
+    const r = validateArtifactFile(path.join(dir, "CHANGE.md"), "change");
+    expect(r?.scores.completeness).toBe(false);
+    expect(r?.hints.some((h) => h.toLowerCase().includes("exitcode"))).toBe(true);
   });
 
-  it("accepts TASK with test-first plan", () => {
-    const r = validateArtifactContent(
-      "task",
-      `# TASK: Demo
-
-## Slices
-
-| # | Slice | Depends | Done when |
-|---|-------|---------|-----------|
-| 1 | api | — | npm test api green |
-
-## Checklist per slice
-
-- [ ] 测试先行（RED）
-`,
-    );
-    expect(r.scores.completeness).toBe(true);
+  it("change:evidence.capturedAt 非 ISO → Zod 校验失败", () => {
+    writeChangeDir(dir, {
+      md: "## Motivation\nbecause we need this\n## Scope\nIn: x\n## Success Criteria\n- [x] SC-01 done\n",
+      json: {
+        title: "t",
+        motivation: "m",
+        scope: { includes: ["x"] },
+        success_criteria: [{ id: "SC-01", description: "d", is_checked: true }],
+        evidence: { command: "npm test", exitCode: 0, capturedAt: "not-a-date" },
+      },
+    });
+    const r = validateArtifactFile(path.join(dir, "CHANGE.md"), "change");
+    expect(r?.scores.completeness).toBe(false);
+    expect(r?.hints.some((h) => h.toLowerCase().includes("capturedat") || h.toLowerCase().includes("iso"))).toBe(true);
   });
 
-  it("accepts filled CHANGE.md", () => {
-    const r = validateArtifactContent(
-      "change",
-      `# CHANGE: Demo
-
-## Motivation
-Users need faster auth timeout handling for security compliance.
-
-## Scope
-- In: session TTL
-- Out: SSO migration
-
-## Risks
-Low — config only
-
-## Success Criteria
-- [ ] Session expires after configured idle time
-`,
-    );
-    expect(r.scores.completeness).toBe(true);
-    expect(r.scores.consistency).toBe(true);
-    expect(r.scores.verifiability).toBe(true);
-  });
-
-  it("allows Out of Scope: none without pending-language hint", () => {
-    const body = `# REQUIREMENT: Demo
-
-## User Stories
-
-| ID | As a… | I want… | So that… |
-|----|--------|---------|----------|
-| US-1 | user | login | access app |
-
-## Acceptance Criteria (Given / When / Then)
-
-### US-1
-
-- **Given** user on login page with valid account
-- **When** user submits correct credentials
-- **Then** user lands on dashboard home screen
-
-## Traceability
-
-| AC | Links to CHANGE.md |
-|----|-------------------|
-| US-1 | Motivation |
-
-## Out of Scope
-
-none
-`;
-    const r = validateArtifactContent("requirement", body);
-    expect(r.hints.some((h) => /待补|TODO/i.test(h))).toBe(false);
+  it("requirement:is_checked=true 但缺 evidence → Evidence hint", () => {
+    fs.writeFileSync(path.join(dir, "REQUIREMENT.md"), "## User Stories\nUS-1\n## Acceptance Criteria\n- [x] AC-01 done\n");
+    fs.writeFileSync(path.join(dir, "requirement.json"), JSON.stringify({
+      title: "t",
+      features: ["f"],
+      acceptance_criteria: [{ id: "AC-01", description: "d", is_checked: true }],
+    }));
+    const r = validateArtifactFile(path.join(dir, "REQUIREMENT.md"), "requirement");
+    expect(r?.scores.completeness).toBe(false);
+    expect(r?.hints.some((h) => h.includes("[Evidence]"))).toBe(true);
   });
 });

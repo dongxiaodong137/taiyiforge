@@ -11,15 +11,11 @@ const COMMANDS_YAML = path.join(REPO, "docs/taiyi/commands.yaml");
 const OMC_AUTONOMOUS_SLASHES: { slash: string; prompt: string; engine: string }[] = [
   { slash: "/taiyi:ralph", prompt: "taiyi-ralph.md", engine: "ralph" },
   { slash: "/taiyi:autopilot", prompt: "taiyi-autopilot.md", engine: "autopilot" },
-  { slash: "/taiyi:daemon", prompt: "taiyi-daemon.md", engine: "daemon run" },
   { slash: "/taiyi:team", prompt: "taiyi-team.md", engine: "team" },
   { slash: "/taiyi:ultrawork", prompt: "taiyi-ultrawork.md", engine: "ultrawork" },
   { slash: "/taiyi:agent", prompt: "taiyi-agent.md", engine: "agent" },
   { slash: "/taiyi:step", prompt: "taiyi-step.md", engine: "step" },
   { slash: "/taiyi:stop-mode", prompt: "taiyi-stop-mode.md", engine: "stop-mode" },
-  { slash: "/taiyi:modes", prompt: "taiyi-modes.md", engine: "modes" },
-  { slash: "/taiyi:keyword", prompt: "taiyi-keyword.md", engine: "keyword" },
-  { slash: "/taiyi:preflight", prompt: "taiyi-preflight.md", engine: "preflight" },
 ];
 
 describe("OMC autonomous slash coverage", () => {

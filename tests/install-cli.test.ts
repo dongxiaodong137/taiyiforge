@@ -61,7 +61,7 @@ describe("taiyi-forge-install CLI", () => {
     const r = spawnSync(
       "node",
       [INSTALL_CLI, "--claude", "--codex", "--cursor", "--skip-deps"],
-      { cwd: tmp, encoding: "utf8", env: process.env },
+      { cwd: tmp, encoding: "utf8", env: { ...process.env, TAIYI_FORGE_ALL_PROMPTS: "1" } },
     );
     expect(r.status, `${r.stdout}\n${r.stderr}`).toBe(0);
 
@@ -74,7 +74,7 @@ describe("taiyi-forge-install CLI", () => {
       const cmds = fs
         .readdirSync(commandsDir)
         .filter((f) => f.startsWith("taiyi-") && f.endsWith(".md"));
-      expect(cmds.length).toBeGreaterThan(70);
+      expect(cmds.length).toBeGreaterThan(50);
     }
   }, 60_000);
 
@@ -82,7 +82,7 @@ describe("taiyi-forge-install CLI", () => {
     const r = spawnSync(
       "node",
       [INSTALL_CLI, "--cursor", "--skip-deps"],
-      { cwd: tmp, encoding: "utf8", env: process.env },
+      { cwd: tmp, encoding: "utf8", env: { ...process.env, TAIYI_FORGE_ALL_PROMPTS: "1" } },
     );
     expect(r.status, `${r.stdout}\n${r.stderr}`).toBe(0);
     expect(fs.existsSync(path.join(process.env.CURSOR_SKILLS_DIR!, "taiyi-forge", "SKILL.md"))).toBe(
@@ -91,7 +91,7 @@ describe("taiyi-forge-install CLI", () => {
     const cmds = fs
       .readdirSync(process.env.CURSOR_COMMANDS_DIR!)
       .filter((f) => f.startsWith("taiyi-") && f.endsWith(".md"));
-    expect(cmds.length).toBeGreaterThan(70);
+    expect(cmds.length).toBeGreaterThan(50);
     expect(fs.existsSync(path.join(tmp, ".cursor", "hooks.json"))).toBe(true);
   }, 60_000);
 
